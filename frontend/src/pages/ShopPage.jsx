@@ -1,91 +1,94 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Navbar from '@/components/layout/Navbar'
 import ProductCard from '@/components/shop/ProductCard'
-import { supabase } from '@/lib/supabase'
-import { Search } from 'lucide-react'
+import { supabase, isSupabaseConfigured } from '@/lib/supabase'
+import { demoProducts } from '@/lib/demoData'
+import { Search, SlidersHorizontal } from 'lucide-react'
 
-const CATEGORIES = ['all','whisky','vodka','rum','beer','wine','gin']
+const categories = ['all', 'whisky', 'vodka', 'rum', 'beer', 'wine', 'gin', 'other']
 
 export default function ShopPage() {
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [products, setProducts] = useState([])
-  const [loading,  setLoading]  = useState(true)
-  const [search,   setSearch]   = useState('')
-
-  const cat = searchParams.get('category') || 'all'
+  const [params, setParams] = useSearchParams()
+  const [products, setProducts] = useState(demoProducts)
+  const [loading, setLoading] = useState(isSupabaseConfigured)
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState('featured')
+  const cat = params.get('category') || 'all'
 
   useEffect(() => {
+    let ignore = false
     const load = async () => {
+      if (!isSupabaseConfigured) { setProducts(demoProducts); setLoading(false); return }
       setLoading(true)
       let q = supabase.from('products').select('*').eq('active', true).order('name')
       if (cat !== 'all') q = q.eq('category', cat)
       if (search) q = q.ilike('name', `%${search}%`)
-      const { data } = await q
-      setProducts(data || [])
-      setLoading(false)
+      const { data, error } = await q
+      if (!ignore) {
+        setProducts(error || !data?.length ? demoProducts : data)
+        setLoading(false)
+      }
     }
-    const t = setTimeout(load, search ? 300 : 0)
-    return () => clearTimeout(t)
+    const timer = setTimeout(load, search ? 220 : 0)
+    return () => { ignore = true; clearTimeout(timer) }
   }, [cat, search])
 
+  const visible = useMemo(() => {
+    const filtered = products.filter(p => (cat === 'all' || p.category === cat) && p.name.toLowerCase().includes(search.toLowerCase()))
+    return [...filtered].sort((a, b) => {
+      if (sort === 'price-low') return Number(a.price) - Number(b.price)
+      if (sort === 'price-high') return Number(b.price) - Number(a.price)
+      if (sort === 'stock') return Number(b.stock) - Number(a.stock)
+      return 0
+    })
+  }, [products, cat, search, sort])
+
   return (
-    <div className="min-h-screen bg-black">
+    <div className="page-shell">
       <Navbar />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <h1 className="font-display text-2xl font-bold tracking-widest text-white mb-1">SHOP</h1>
-        <div className="w-8 h-px bg-neon-pink mb-8" />
-
-        {/* Filters */}
-        <div className="flex flex-col sm:flex-row gap-4 mb-10">
-          {/* Search */}
-          <div className="relative flex-1 max-w-xs">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-            <input
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search products..."
-              className="input-dark pl-10"
-            />
+      <main className="max-page py-10 lg:py-14">
+        <div className="mb-8 grid lg:grid-cols-[1fr_auto] gap-6 items-end">
+          <div>
+            <h1 className="font-display text-5xl md:text-7xl font-black uppercase leading-none">Shop</h1>
+            <p className="mt-3 max-w-2xl text-white/58">Browse fast like a liquor shelf: category lanes, live search, and quick add-to-cart.</p>
           </div>
-
-          {/* Category tabs */}
-          <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map(c => (
-              <button
-                key={c}
-                onClick={() => setSearchParams(c === 'all' ? {} : { category: c })}
-                className={`font-mono text-[11px] tracking-widest px-3 py-1.5 rounded border transition-all ${
-                  cat === c
-                    ? 'border-neon-pink text-neon-pink bg-neon-pink/10'
-                    : 'border-border text-muted hover:border-white hover:text-white'
-                }`}
-              >
-                {c.toUpperCase()}
-              </button>
-            ))}
+          <div className="panel px-4 py-3 font-mono text-[11px] uppercase tracking-[.14em] text-white/55">
+            {isSupabaseConfigured ? 'Live Supabase stock' : 'Preview stock'}
           </div>
         </div>
 
-        {/* Grid */}
-        {loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="glass-card h-72 animate-pulse" />
+        <div className="panel p-3 lg:p-4 mb-8 grid lg:grid-cols-[minmax(240px,360px)_1fr_auto] gap-3">
+          <label className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/45" />
+            <input className="input-dark pl-10" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search whisky, vodka, bundles..." />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {categories.map(c => (
+              <button key={c} onClick={() => setParams(c === 'all' ? {} : { category: c })} className={`min-h-10 px-3 border font-mono text-[11px] uppercase tracking-[.12em] transition ${cat === c ? 'border-white bg-white text-black' : 'border-white/16 text-white/58 hover:text-white hover:border-white/38'}`}>
+                {c}
+              </button>
             ))}
           </div>
-        ) : products.length === 0 ? (
-          <div className="text-center py-20">
-            <p className="font-display text-sm text-muted tracking-widest">NO PRODUCTS FOUND</p>
-          </div>
+          <label className="relative">
+            <SlidersHorizontal className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/45" />
+            <select value={sort} onChange={e => setSort(e.target.value)} className="input-dark pl-10 appearance-none min-w-44">
+              <option value="featured">Featured</option>
+              <option value="price-low">Price low</option>
+              <option value="price-high">Price high</option>
+              <option value="stock">Stock level</option>
+            </select>
+          </label>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="panel h-96 animate-pulse" />)}</div>
+        ) : visible.length ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{visible.map(p => <ProductCard key={p.id} product={p} />)}</div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {products.map(p => <ProductCard key={p.id} product={p} />)}
-          </div>
+          <div className="panel py-20 text-center font-display text-sm uppercase tracking-[.18em] text-white/55">No products found</div>
         )}
-      </div>
+      </main>
     </div>
   )
 }

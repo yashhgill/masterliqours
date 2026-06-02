@@ -1,18 +1,24 @@
 import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { ShoppingCart, User, Menu, X, Zap } from 'lucide-react'
+import { ShoppingCart, Menu, X, LogOut, LayoutDashboard, UserRound } from 'lucide-react'
 import { useAuthStore, useCartStore, getTier } from '@/lib/store'
 import toast from 'react-hot-toast'
 
 export default function Navbar() {
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [open, setOpen] = useState(false)
   const { user, profile, signOut } = useAuthStore()
   const cartCount = useCartStore(s => s.items.reduce((n, i) => n + i.qty, 0))
-  const navigate  = useNavigate()
-  const location  = useLocation()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const tier = getTier(profile?.points ?? 0)
 
-  const tier = profile?.points ? getTier(profile.points) : 'silver'
-  const tierColor = { silver: 'text-muted', gold: 'text-neon-yellow', platinum: 'text-neon-cyan' }[tier]
+  const adminPath = profile?.role === 'staff' ? '/staff' : ['admin', 'superadmin'].includes(profile?.role) ? '/admin' : null
+  const links = [
+    ['/', 'Home'],
+    ['/shop', 'Shop'],
+    ['/orders', 'Orders', true],
+    ['/account', 'Account', true],
+  ]
 
   const handleSignOut = async () => {
     await signOut()
@@ -20,141 +26,55 @@ export default function Navbar() {
     navigate('/')
   }
 
-  const navLinks = [
-    { to: '/shop',    label: 'Shop' },
-    { to: '/orders',  label: 'Orders', auth: true },
-    { to: '/account', label: 'Account', auth: true },
-  ]
-
-  const adminLink = profile?.role === 'staff'
-    ? { to: '/staff', label: 'Staff Portal' }
-    : ['admin','superadmin'].includes(profile?.role)
-    ? { to: '/admin', label: 'Admin' }
-    : null
-
   return (
-    <nav className="sticky top-0 z-50 bg-black/90 backdrop-blur border-b border-border">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+    <header className="sticky top-0 z-50 border-b border-white/12 bg-black/88 backdrop-blur-xl">
+      <div className="max-page h-[72px] flex items-center justify-between gap-4">
+        <Link to="/" className="flex items-center gap-3 min-w-fit">
+          <span className="h-9 w-9 grid place-items-center border border-white bg-white text-black font-display text-sm font-black">ML</span>
+          <span className="font-display text-sm sm:text-base font-black tracking-[.18em]">
+            MASTER<span className="neon-cyan">LIQUORS</span>
+          </span>
+        </Link>
 
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-2 group">
-            <Zap className="w-5 h-5 text-neon-pink group-hover:text-neon-cyan transition-colors" />
-            <span className="font-display text-sm font-bold tracking-widest text-white group-hover:text-neon-pink transition-colors">
-              MASTER<span className="text-neon-pink">LIQUORS</span>
-            </span>
+        <nav className="hidden lg:flex items-center gap-7">
+          {links.map(([to, label, auth]) => {
+            if (auth && !user) return null
+            const active = to === '/' ? location.pathname === '/' : location.pathname.startsWith(to)
+            return <Link key={to} to={to} className={`font-mono text-[12px] uppercase tracking-[.16em] ${active ? 'text-white' : 'text-white/55 hover:text-white'}`}>{label}</Link>
+          })}
+          {adminPath && (
+            <Link to={adminPath} className="font-mono text-[12px] uppercase tracking-[.16em] neon-cyan">Control</Link>
+          )}
+        </nav>
+
+        <div className="flex items-center gap-2 sm:gap-3">
+          {user && <span className="hidden md:inline-flex font-mono text-[11px] uppercase text-white/55">{tier} / {profile?.points ?? 0} pts</span>}
+          <Link to="/cart" className="relative h-11 w-11 grid place-items-center border border-white/15 text-white/75 hover:text-white hover:border-white/40">
+            <ShoppingCart className="h-5 w-5" />
+            {cartCount > 0 && <span className="absolute -right-1 -top-1 h-5 min-w-5 px-1 grid place-items-center bg-white text-black font-mono text-[10px] font-black">{cartCount}</span>}
           </Link>
-
-          {/* Desktop links */}
-          <div className="hidden md:flex items-center gap-8">
-            {navLinks.map(link => {
-              if (link.auth && !user) return null
-              const active = location.pathname.startsWith(link.to)
-              return (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  className={`font-body text-sm tracking-wide transition-colors ${
-                    active ? 'text-neon-pink' : 'text-muted hover:text-white'
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              )
-            })}
-            {adminLink && (
-              <Link
-                to={adminLink.to}
-                className="font-body text-sm tracking-wide text-neon-cyan hover:text-white transition-colors"
-              >
-                {adminLink.label}
-              </Link>
-            )}
-          </div>
-
-          {/* Right actions */}
-          <div className="flex items-center gap-4">
-            {/* Cart */}
-            <Link to="/cart" className="relative p-2 text-muted hover:text-white transition-colors">
-              <ShoppingCart className="w-5 h-5" />
-              {cartCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-neon-pink text-black text-[10px] font-bold flex items-center justify-center">
-                  {cartCount > 9 ? '9+' : cartCount}
-                </span>
-              )}
-            </Link>
-
-            {/* Auth */}
-            {user ? (
-              <div className="hidden md:flex items-center gap-3">
-                <span className={`font-mono text-xs ${tierColor}`}>
-                  {profile?.points ?? 0} pts
-                </span>
-                <button
-                  onClick={handleSignOut}
-                  className="font-body text-sm text-muted hover:text-neon-pink transition-colors"
-                >
-                  Sign out
-                </button>
-              </div>
-            ) : (
-              <div className="hidden md:flex items-center gap-3">
-                <Link to="/login"  className="font-body text-sm text-muted hover:text-white transition-colors">Login</Link>
-                <Link to="/signup" className="btn-neon-solid-pink text-xs py-2 px-4">Sign up</Link>
-              </div>
-            )}
-
-            {/* Mobile hamburger */}
-            <button
-              className="md:hidden p-2 text-muted hover:text-white"
-              onClick={() => setMenuOpen(!menuOpen)}
-              aria-label="Toggle menu"
-            >
-              {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-          </div>
+          {user ? (
+            <>
+              {adminPath && <Link to={adminPath} className="hidden sm:grid h-11 w-11 place-items-center border border-cyan-300/40 text-cyan-200"><LayoutDashboard className="h-4 w-4" /></Link>}
+              <button onClick={handleSignOut} className="hidden sm:grid h-11 w-11 place-items-center border border-white/15 text-white/65 hover:text-white" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
+            </>
+          ) : (
+            <Link to="/login" className="hidden sm:inline-flex btn-ghost"><UserRound className="h-4 w-4" /> Sign in</Link>
+          )}
+          <button onClick={() => setOpen(!open)} className="lg:hidden h-11 w-11 grid place-items-center border border-white/15" aria-label="Toggle menu">
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
       </div>
-
-      {/* Mobile menu */}
-      {menuOpen && (
-        <div className="md:hidden border-t border-border bg-darkgray animate-slide-up">
-          <div className="px-4 py-4 flex flex-col gap-4">
-            {navLinks.map(link => {
-              if (link.auth && !user) return null
-              return (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  className="text-sm text-muted hover:text-white transition-colors"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  {link.label}
-                </Link>
-              )
-            })}
-            {adminLink && (
-              <Link
-                to={adminLink.to}
-                className="text-sm text-neon-cyan"
-                onClick={() => setMenuOpen(false)}
-              >
-                {adminLink.label}
-              </Link>
-            )}
-            {user ? (
-              <button onClick={handleSignOut} className="text-left text-sm text-muted hover:text-neon-pink">
-                Sign out
-              </button>
-            ) : (
-              <>
-                <Link to="/login"  onClick={() => setMenuOpen(false)} className="text-sm text-muted">Login</Link>
-                <Link to="/signup" onClick={() => setMenuOpen(false)} className="btn-neon-solid-pink text-center text-xs py-2">Sign up</Link>
-              </>
-            )}
+      {open && (
+        <div className="lg:hidden border-t border-white/12 bg-black">
+          <div className="max-page py-5 grid gap-3">
+            {links.map(([to, label, auth]) => (!auth || user) && <Link key={to} onClick={() => setOpen(false)} to={to} className="font-mono text-sm uppercase tracking-[.14em] text-white/75">{label}</Link>)}
+            {adminPath && <Link onClick={() => setOpen(false)} to={adminPath} className="font-mono text-sm uppercase tracking-[.14em] neon-cyan">Control</Link>}
+            {user ? <button onClick={handleSignOut} className="text-left font-mono text-sm uppercase tracking-[.14em] text-white/75">Sign out</button> : <Link to="/login" className="font-mono text-sm uppercase tracking-[.14em] text-white">Sign in</Link>}
           </div>
         </div>
       )}
-    </nav>
+    </header>
   )
 }
